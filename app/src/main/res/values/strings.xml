@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Fleearn</string>
+    <string name="app_slogan">Earn Your Way</string>
+    <string name="app_version_label">Fleearn</string>
+    <string name="hello_description">Fleearn is a trusted and secure online earning platform where you can easily earn money daily from the comfort of your home. With a 100% safe payment system and reliable support, turn your free time into extra income with complete peace of mind!</string>
+    <string name="company_name"></string>
+    <string name="company_address"></string>
+    <string name="company_email">hello.fleearn@yahoo.com</string>
+    <string name="company_website">www.fleearn.site</string>
+</resources>

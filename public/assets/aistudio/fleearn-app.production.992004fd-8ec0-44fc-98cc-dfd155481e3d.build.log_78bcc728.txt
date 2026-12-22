@@ -1,0 +1,36 @@
+2026-11-29T17:05:24.740Z	Initializing build environment...
+2026-11-29T17:05:32.948Z	Success: Finished initializing build environment
+2026-11-29T17:05:33.430Z	Cloning repository...
+2026-11-29T17:05:36.321Z	No build output detected to cache. Skipping.
+2026-11-29T17:05:36.322Z	No dependencies detected to cache. Skipping.
+2026-11-29T17:05:36.326Z	Detected the following tools from environment: 
+2026-11-29T17:05:36.518Z	Executing user deploy command: npx wrangler deploy
+2026-11-29T17:05:38.036Z	npm warn exec The following package was not found and will be installed: wrangler@4.169.1
+2026-11-29T17:05:48.418Z	npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead
+2026-11-29T17:05:54.571Z	
+2026-11-29T17:05:54.574Z	 ⛅️ wrangler 4.169.1
+2026-11-29T17:05:54.575Z	────────────────────
+2026-11-29T17:05:55.379Z	Total Upload: 189.07 KiB / gzip: 36.56 KiB
+2026-11-29T17:05:55.964Z	Your Worker has access to the following bindings:
+2026-11-29T17:05:55.965Z	Binding                                                               Resource                  
+2026-11-29T17:05:55.965Z	env.DB (fleearn-database)                                             D1 Database               
+2026-11-29T17:05:55.965Z	env.FLEEARN_MEDIA (fleearn-medkit)                                    R2 Bucket                 
+2026-11-29T17:05:55.965Z	env.R2_BUCKET_NAME ("fleearn-medkit")                                 Environment Variable      
+2026-11-29T17:05:55.965Z	env.R2_ACCOUNT_ID ("ca43e181cd35cf618077e7b8f620e2f7")                Environment Variable      
+2026-11-29T17:05:55.965Z	env.R2_PUBLIC_URL ("https://pub-16832b1e89024943b53957cad...")        Environment Variable      
+2026-11-29T17:05:55.965Z	env.CF_CALLS_APP_ID ("2014a184112d55c732efc63e2ed60fb1")              Environment Variable      
+2026-11-29T17:05:55.965Z	
+2026-11-29T17:05:55.967Z	
+2026-11-29T17:05:55.967Z	Cloudflare collects anonymous telemetry about your usage of Wrangler. Learn more at https://github.com/cloudflare/workers-sdk/tree/main/packages/wrangler/telemetry.md
+2026-11-29T17:05:55.967Z	
+2026-11-29T17:05:56.042Z	✘ [ERROR] A request to the Cloudflare API (/accounts/020246b83eb68194d9588adef53959b1/workers/scripts/fleearn-app/versions) failed.
+2026-11-29T17:05:56.042Z	
+2026-11-29T17:05:56.043Z	  D1 binding 'DB' references database '3f8e930c-1c2c-4209-93e5-d9c1f2889fb5' which was not found. Verify the database exists in your account and that the database_id in your configuration is correct. [code: 10181]
+2026-11-29T17:05:56.043Z	  To learn more about this error, visit: https://developers.cloudflare.com/d1/get-started/
+2026-11-29T17:05:56.043Z	
+2026-11-29T17:05:56.043Z	  
+2026-11-29T17:05:56.043Z	  If you think this is a bug, please open an issue at: https://github.com/cloudflare/workers-sdk/issues/new/choose
+2026-11-29T17:05:56.043Z	
+2026-11-29T17:05:56.043Z	
+2026-11-29T17:05:56.050Z	🪵  Logs were written to "/opt/buildhome/.config/.wrangler/logs/wrangler-2026-11-29_17-05-54_466.log"
+2026-11-29T17:05:56.176Z	Failed: error occurred while running deploy command

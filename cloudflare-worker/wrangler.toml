@@ -1,0 +1,26 @@
+name = "fleearn-original"
+main = "src/index.js"
+compatibility_date = "2025-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "fleearn-database"
+database_id = "d5aa9b0f-bfcd-48a8-b58d-07db8b56e4db"
+
+[[r2_buckets]]
+binding = "FLEEARN_MEDIA"
+bucket_name = "fleearn-media"
+
+[vars]
+R2_BUCKET_NAME = "fleearn-media"
+R2_ACCOUNT_ID = "020246b83eb68194d9588adef53959b1"
+R2_PUBLIC_URL = "https://pub-5ee018763464453c8831c7e7512cc8f6.r2.dev"
+CF_CALLS_APP_ID = "acb87471a6b23e95aa35b483f7c4256f"
+
+# Deploy secrets via Wrangler CLI or Cloudflare Dashboard -> Settings -> Variables and Secrets:
+# npx wrangler secret put FLEEARN_APP_CLIENT_KEY
+# npx wrangler secret put CF_CALLS_TOKEN
+# npx wrangler secret put NAGORIK_PAY_API_KEY
+# npx wrangler secret put NAGORIK_PAY_WEBHOOK_SECRET
+# npx wrangler secret put JWT_SECRET
+# npx wrangler secret put SUPER_ADMIN_INITIAL_PIN
