@@ -49,6 +49,9 @@ interface FleearnApiService {
     @GET("api/v1/user/home")
     suspend fun getHomeFeed(): ApiResponse<HomeFeedResponse>
 
+    @POST("api/v1/user/activity-ping")
+    suspend fun sendActivityPing(@Body body: ActivityPingRequest): ApiResponse<ActivityPingResponse>
+
     @PUT("api/v1/user/profile")
     suspend fun updateProfile(@Body body: UpdateProfileRequest): ApiResponse<UserProfile>
 
@@ -189,6 +192,12 @@ interface FleearnApiService {
     @POST("api/v1/payments/local/verify")
     suspend fun verifyLocalPayment(@Body body: VerifyLocalPaymentRequest): ApiResponse<LocalPaymentVerifyResult>
 
+    @POST("api/v1/autopay/requests")
+    suspend fun submitAutoPayRequest(@Body body: AutoPaySubmitRequest): ApiResponse<AutoPaySubmitResponse>
+
+    @GET("api/v1/autopay/requests/mine")
+    suspend fun getMyAutoPayRequests(): ApiResponse<List<AutoPayRequestItem>>
+
     // --- Freelancing Gigs, Escrow Orders & Courses ---
     @GET("api/v1/freelance/gigs")
     suspend fun getFreelanceGigs(@Query("q") query: String? = null): ApiResponse<List<FreelanceGig>>
@@ -315,6 +324,24 @@ interface FleearnApiService {
 
     @GET("api/v1/discover/user")
     suspend fun lookupPeerByUid(@Query("uid") uid: String): ApiResponse<PeerKeyLookupResponse>
+
+    @GET("api/v1/discover/privacy")
+    suspend fun getDiscoverPrivacy(): ApiResponse<DiscoverPrivacyPayload>
+
+    @PUT("api/v1/discover/privacy")
+    suspend fun updateDiscoverPrivacy(@Body body: DiscoverPrivacyPayload): ApiResponse<UserProfile>
+
+    @GET("api/v1/discover/blocks")
+    suspend fun getBlockedUsers(): ApiResponse<List<BlockedUserItem>>
+
+    @POST("api/v1/discover/block")
+    suspend fun blockUser(@Body body: BlockTargetRequest): ApiResponse<Unit>
+
+    @POST("api/v1/discover/unblock")
+    suspend fun unblockUser(@Body body: BlockTargetRequest): ApiResponse<Unit>
+
+    @POST("api/v1/discover/mute")
+    suspend fun toggleMuteChat(@Body body: MutePeerRequest): ApiResponse<MutePeerResponse>
 
     @POST("api/v1/discover/relay")
     suspend fun sendEncryptedRelay(@Body body: EncryptedRelayEnvelope): ApiResponse<Unit>
@@ -503,4 +530,47 @@ interface FleearnApiService {
 
     @POST("api/v1/admin/roasting/review")
     suspend fun reviewRoasting(@Body body: ModeratorReviewActionRequest): ApiResponse<Unit>
+
+    // --- P2P FSD Deposit Marketplace ---
+    @GET("api/v1/p2p/ads")
+    suspend fun getP2pAds(): ApiResponse<List<P2pAdItem>>
+
+    @POST("api/v1/p2p/ads")
+    suspend fun createP2pAd(@Body body: P2pCreateAdRequest): ApiResponse<P2pAdItem>
+
+    @GET("api/v1/p2p/seller/summary")
+    suspend fun getP2pSellerSummary(): ApiResponse<P2pSellerSummary>
+
+    @POST("api/v1/p2p/ads/{id}/toggle")
+    suspend fun toggleP2pAd(@Path("id") adId: String): ApiResponse<Unit>
+
+    @POST("api/v1/p2p/orders")
+    suspend fun placeP2pOrder(@Body body: P2pPlaceOrderRequest): ApiResponse<P2pOrderItem>
+
+    @GET("api/v1/p2p/orders/mine")
+    suspend fun getMyP2pOrders(): ApiResponse<List<P2pOrderItem>>
+
+    @GET("api/v1/p2p/orders/{id}")
+    suspend fun getP2pOrder(@Path("id") orderId: String): ApiResponse<P2pOrderItem>
+
+    @GET("api/v1/p2p/orders/{id}/messages")
+    suspend fun getP2pOrderMessages(@Path("id") orderId: String): ApiResponse<List<P2pOrderMessage>>
+
+    @POST("api/v1/p2p/orders/{id}/messages")
+    suspend fun sendP2pOrderMessage(
+        @Path("id") orderId: String,
+        @Body body: P2pSendMessageRequest
+    ): ApiResponse<P2pOrderMessage>
+
+    @POST("api/v1/p2p/orders/{id}/mark-paid")
+    suspend fun markP2pOrderPaid(@Path("id") orderId: String): ApiResponse<P2pOrderItem>
+
+    @POST("api/v1/p2p/orders/{id}/not-received")
+    suspend fun markP2pOrderNotReceived(@Path("id") orderId: String): ApiResponse<P2pOrderItem>
+
+    @POST("api/v1/p2p/orders/{id}/release")
+    suspend fun releaseP2pOrder(@Path("id") orderId: String): ApiResponse<P2pOrderItem>
+
+    @POST("api/v1/p2p/orders/{id}/cancel")
+    suspend fun cancelP2pOrder(@Path("id") orderId: String): ApiResponse<P2pOrderItem>
 }

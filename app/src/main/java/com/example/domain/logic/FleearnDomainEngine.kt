@@ -184,8 +184,25 @@ object FleearnDomainEngine {
         plan: PlanTier,
         monthlyWithdrawsUsed: Int,
         balanceBdt: Double,
-        planExpired: Boolean = false
+        planExpired: Boolean = false,
+        role: UserRole = UserRole.USER
     ): String? {
+        if (role == UserRole.PUBLISHER) {
+            if (amountBdt < 1000.0) {
+                return "Minimum withdrawal for Publishers is 1,000 BDT."
+            }
+            if (amountBdt > 100000.0) {
+                return "Maximum single withdrawal for Publishers is 100,000 BDT."
+            }
+            if (monthlyWithdrawsUsed >= 2) {
+                return "Monthly withdrawal limit (2 times per month) reached for Publishers."
+            }
+            val charge = calculateWithdrawalCharge(amountBdt)
+            if (balanceBdt < amountBdt + charge) {
+                return "Insufficient balance. Required: ${(amountBdt + charge)} BDT (includes $charge BDT charge)."
+            }
+            return null
+        }
         if (plan == PlanTier.NONE) {
             return "Please activate a membership plan before withdrawing."
         }

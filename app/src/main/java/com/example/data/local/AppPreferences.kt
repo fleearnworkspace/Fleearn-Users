@@ -52,7 +52,10 @@ data class UserAppPreferences(
     val savedAccountsJson: String? = null,
     val biometricEncryptedPins: Map<String, String> = emptyMap(),
     val biometricAccounts: List<BiometricAccountEntry> = emptyList(),
-    val biometricLoginCounts: Map<String, Int> = emptyMap()
+    val biometricLoginCounts: Map<String, Int> = emptyMap(),
+    val privacyBlockMessages: Boolean = false,
+    val dailyActivityDateKey: String = "",
+    val dailyActivitySeconds: Int = 0
 )
 
 class AppPreferencesRepository(private val context: Context) {
@@ -91,6 +94,9 @@ class AppPreferencesRepository(private val context: Context) {
         val BIOMETRIC_ACCOUNTS_JSON = stringPreferencesKey("biometric_accounts_json")
         val BIOMETRIC_COUNTS_JSON = stringPreferencesKey("biometric_counts_json")
         val SAVED_ROLE = stringPreferencesKey("saved_role")
+        val PRIVACY_BLOCK_MESSAGES = booleanPreferencesKey("privacy_block_messages")
+        val DAILY_ACTIVITY_DATE = stringPreferencesKey("daily_activity_date")
+        val DAILY_ACTIVITY_SECONDS = intPreferencesKey("daily_activity_seconds")
     }
 
     val preferencesFlow: Flow<UserAppPreferences> = context.fleearnDataStore.data.map { prefs ->
@@ -127,7 +133,10 @@ class AppPreferencesRepository(private val context: Context) {
             savedAccountsJson = prefs[Keys.SAVED_ACCOUNTS_JSON],
             biometricEncryptedPins = parseStringMap(prefs[Keys.BIOMETRIC_PINS_JSON]),
             biometricAccounts = parseBiometricAccounts(prefs[Keys.BIOMETRIC_ACCOUNTS_JSON]),
-            biometricLoginCounts = parseIntMap(prefs[Keys.BIOMETRIC_COUNTS_JSON])
+            biometricLoginCounts = parseIntMap(prefs[Keys.BIOMETRIC_COUNTS_JSON]),
+            privacyBlockMessages = prefs[Keys.PRIVACY_BLOCK_MESSAGES] ?: false,
+            dailyActivityDateKey = prefs[Keys.DAILY_ACTIVITY_DATE] ?: "",
+            dailyActivitySeconds = prefs[Keys.DAILY_ACTIVITY_SECONDS] ?: 0
         )
     }
 
@@ -248,14 +257,35 @@ class AppPreferencesRepository(private val context: Context) {
         showLastSeen: Boolean,
         showPhoto: Boolean,
         showTyping: Boolean,
-        showRead: Boolean
+        showRead: Boolean,
+        blockIncomingMessages: Boolean? = null
     ) {
         context.fleearnDataStore.edit {
             it[Keys.SHOW_LAST_SEEN] = showLastSeen
             it[Keys.SHOW_PROFILE_PHOTO] = showPhoto
             it[Keys.SHOW_TYPING] = showTyping
             it[Keys.SHOW_READ_RECEIPTS] = showRead
+            if (blockIncomingMessages != null) {
+                it[Keys.PRIVACY_BLOCK_MESSAGES] = blockIncomingMessages
+            }
         }
+    }
+
+    suspend fun addDailyActivitySeconds(dateKey: String, deltaSeconds: Int, serverSeconds: Int? = null): Int {
+        var resultSec = 0
+        context.fleearnDataStore.edit { prefs ->
+            val currentDate = prefs[Keys.DAILY_ACTIVITY_DATE] ?: ""
+            val currentSec = if (currentDate == dateKey) (prefs[Keys.DAILY_ACTIVITY_SECONDS] ?: 0) else 0
+            val next = if (serverSeconds != null) {
+                maxOf(currentSec + deltaSeconds, serverSeconds)
+            } else {
+                currentSec + deltaSeconds
+            }.coerceIn(0, 86400)
+            prefs[Keys.DAILY_ACTIVITY_DATE] = dateKey
+            prefs[Keys.DAILY_ACTIVITY_SECONDS] = next
+            resultSec = next
+        }
+        return resultSec
     }
 
     suspend fun setPremiumCustomization(iconStyle: String, graphicsMode: String) {

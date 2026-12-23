@@ -134,7 +134,17 @@ data class FleearnUiState(
     val roastingCurrent: RoastingCurrentResponse? = null,
     val driveOperators: List<DriveOperator> = emptyList(),
     val topUpGames: List<TopUpGame> = emptyList(),
-    val winterlandsReceiptInfo: VerifiedWelcomeInfo? = null
+    val winterlandsReceiptInfo: VerifiedWelcomeInfo? = null,
+    val myAutoPayRequests: List<AutoPayRequestItem> = emptyList(),
+    val isAutoPayBusy: Boolean = false,
+    val blockedUsersRemote: List<BlockedUserItem> = emptyList(),
+    val p2pAds: List<P2pAdItem> = emptyList(),
+    val p2pSellerSummary: P2pSellerSummary = P2pSellerSummary(),
+    val myP2pOrders: List<P2pOrderItem> = emptyList(),
+    val activeP2pOrder: P2pOrderItem? = null,
+    val activeP2pMessages: List<P2pOrderMessage> = emptyList(),
+    val p2pReleasedPopupOrder: P2pOrderItem? = null,
+    val isP2pBusy: Boolean = false
 ) {
     val language: AppLanguage get() = AppLanguage.fromCode(preferences.languageCode)
     val currency: AppCurrency get() = AppCurrency.fromCode(preferences.currencyCode)
@@ -523,8 +533,32 @@ class FleearnViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun updateDiscoverPrivacy(lastSeen: Boolean, photo: Boolean, typing: Boolean, read: Boolean) {
-        viewModelScope.launch { repository.updateDiscoverPrivacy(lastSeen, photo, typing, read) }
+    fun updateDiscoverPrivacy(
+        lastSeen: Boolean,
+        photo: Boolean,
+        typing: Boolean,
+        read: Boolean,
+        blockIncomingMessages: Boolean = _uiState.value.preferences.privacyBlockMessages
+    ) {
+        viewModelScope.launch {
+            repository.updateDiscoverPrivacy(lastSeen, photo, typing, read, blockIncomingMessages)
+            when (
+                val res = repository.updateDiscoverPrivacy(
+                    DiscoverPrivacyPayload(
+                        blockIncomingMessages = blockIncomingMessages,
+                        showReadReceipts = read,
+                        showTypingIndicator = typing,
+                        showLastSeen = lastSeen,
+                        showProfilePhoto = photo
+                    )
+                )
+            ) {
+                is RepoResult.Success -> _uiState.update {
+                    it.copy(currentUser = res.data, statusBanner = "Privacy settings saved.")
+                }
+                is RepoResult.Error -> _uiState.update { it.copy(errorBanner = res.message) }
+            }
+        }
     }
 
     fun checkServerConnection() {
@@ -1162,13 +1196,25 @@ class FleearnViewModel(application: Application) : AndroidViewModel(application)
             UserRole.USER -> {
                 _uiState.update { it.copy(moderatorDashboard = null, publisherDashboard = null) }
                 loadUserFeeds(includeHomeFeed = fetchHomeFeedInUserFeeds)
+                loadPublisherChats()
+                loadBlockedUsersFromServer()
+                loadP2pAds()
+                loadMyP2pOrders()
             }
             UserRole.PUBLISHER -> {
                 _uiState.update { it.copy(moderatorDashboard = null) }
                 loadPublisherDashboard()
                 loadNotices()
                 loadPublisherChats()
+                loadBlockedUsersFromServer()
                 loadAudioCatalog()
+                loadP2pSellerSummary()
+                loadMyP2pOrders()
+                loadTransactions()
+                loadNotifications()
+                loadLocalPaymentBanks()
+                loadMyAutoPayRequests()
+                loadP2pAds()
             }
             UserRole.MODERATOR -> {
                 loadModeratorDashboard()
@@ -1292,7 +1338,12 @@ class FleearnViewModel(application: Application) : AndroidViewModel(application)
         val bankEnabled = when (method.lowercase()) {
             "bkash" -> banks.bkashEnabled
             "nagad" -> banks.nagadEnabled
+            "upay" -> banks.upayEnabled
             "redotpay" -> banks.redotpayEnabled
+            "binance" -> banks.binanceEnabled
+            "wise" -> banks.wiseEnabled
+            "payoneer" -> banks.payoneerEnabled
+            "visa card" -> banks.visaCardEnabled
             else -> banks.swiftEnabled
         }
         if (!bankEnabled) {
@@ -1304,7 +1355,8 @@ class FleearnViewModel(application: Application) : AndroidViewModel(application)
             plan = user.activePlan,
             monthlyWithdrawsUsed = user.monthlyWithdrawalsUsed,
             balanceBdt = user.balanceBdt,
-            planExpired = user.planExpired
+            planExpired = user.planExpired,
+            role = user.role
         )
         if (err != null) {
             _uiState.update { it.copy(errorBanner = err) }
@@ -2250,6 +2302,11 @@ class FleearnViewModel(application: Application) : AndroidViewModel(application)
                     myKycStatus = "NONE",
                     myKycRequest = null,
                     uniqueUidCheck = null,
+                    activeP2pOrder = null,
+                    activeP2pMessages = emptyList(),
+                    p2pReleasedPopupOrder = null,
+                    blockedUsersRemote = emptyList(),
+                    myAutoPayRequests = emptyList(),
                     statusBanner = "Logged out safely."
                 )
             }
@@ -2273,6 +2330,13 @@ class FleearnViewModel(application: Application) : AndroidViewModel(application)
                     myResellOrders = emptyList(),
                     activeGroupMessages = emptyList(),
                     activeGroupInfo = null,
+                    activeP2pOrder = null,
+                    activeP2pMessages = emptyList(),
+                    p2pReleasedPopupOrder = null,
+                    myP2pOrders = emptyList(),
+                    p2pSellerSummary = P2pSellerSummary(),
+                    blockedUsersRemote = emptyList(),
+                    myAutoPayRequests = emptyList(),
                     pendingUserPostLoginLocationUid = null,
                     statusBanner = "Switched account (${entry.name})"
                 )
@@ -2309,6 +2373,13 @@ class FleearnViewModel(application: Application) : AndroidViewModel(application)
                             myResellOrders = emptyList(),
                             activeGroupMessages = emptyList(),
                             activeGroupInfo = null,
+                            activeP2pOrder = null,
+                            activeP2pMessages = emptyList(),
+                            p2pReleasedPopupOrder = null,
+                            myP2pOrders = emptyList(),
+                            p2pSellerSummary = P2pSellerSummary(),
+                            blockedUsersRemote = emptyList(),
+                            myAutoPayRequests = emptyList(),
                             pendingUserPostLoginLocationUid = null,
                             statusBanner = "Account deleted permanently."
                         )
@@ -2867,9 +2938,25 @@ class FleearnViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun loadBlockedUsersFromServer() {
+        viewModelScope.launch {
+            when (val res = repository.getBlockedUsers()) {
+                is RepoResult.Success -> _uiState.update { it.copy(blockedUsersRemote = res.data) }
+                is RepoResult.Error -> Unit
+            }
+        }
+    }
+
     fun toggleMuteThread(uid: String) {
         viewModelScope.launch {
-            val nowMuted = repository.toggleMuteThread(uid)
+            val res = repository.toggleMuteChatRemote(uid)
+            val nowMuted = if (res is RepoResult.Success) {
+                repository.toggleMuteThread(uid)
+                res.data.isMuted
+            } else {
+                repository.toggleMuteThread(uid)
+            }
+            loadPublisherChats()
             _uiState.update {
                 it.copy(statusBanner = if (nowMuted) "Notifications muted for UID $uid" else "Notifications unmuted for UID $uid")
             }
@@ -2889,14 +2976,34 @@ class FleearnViewModel(application: Application) : AndroidViewModel(application)
     fun blockUser(uid: String, name: String) {
         viewModelScope.launch {
             repository.blockUid(uid, name)
-            _uiState.update { it.copy(statusBanner = "Blocked UID $uid") }
+            repository.blockUserRemote(uid, name)
+            loadBlockedUsersFromServer()
+            loadPublisherChats()
+            _uiState.update {
+                it.copy(
+                    activePeerLookup = if (it.activePeerLookup?.uid == uid) {
+                        it.activePeerLookup.copy(isBlocked = true, canMessage = false, privacyMessage = "You have blocked this user. Unblock to message.")
+                    } else it.activePeerLookup,
+                    statusBanner = "Blocked $name ($uid)"
+                )
+            }
         }
     }
 
     fun unblockUser(uid: String) {
         viewModelScope.launch {
             repository.unblockUid(uid)
-            _uiState.update { it.copy(statusBanner = "Unblocked UID $uid") }
+            repository.unblockUserRemote(uid)
+            loadBlockedUsersFromServer()
+            loadPublisherChats()
+            _uiState.update {
+                it.copy(
+                    activePeerLookup = if (it.activePeerLookup?.uid == uid) {
+                        it.activePeerLookup.copy(isBlocked = false, canMessage = !it.activePeerLookup.privacyBlocked)
+                    } else it.activePeerLookup,
+                    statusBanner = "Unblocked UID $uid"
+                )
+            }
         }
     }
 
@@ -3539,5 +3646,422 @@ class FleearnViewModel(application: Application) : AndroidViewModel(application)
             action = { repository.reviewRoasting(id, status) },
             onSuccessMessage = { "Roasting submission $status!" }
         )
+    }
+
+    // --- User Payment Requests (Local Checkout) ---
+    fun loadMyAutoPayRequests() {
+        viewModelScope.launch {
+            when (val res = repository.getMyAutoPayRequests()) {
+                is RepoResult.Success -> _uiState.update { it.copy(myAutoPayRequests = res.data) }
+                is RepoResult.Error -> Unit
+            }
+        }
+    }
+
+    fun submitAutoPayPaymentRequest(
+        method: String,
+        amountBdt: Double,
+        senderMobile: String,
+        trxId: String,
+        purpose: String = "DEPOSIT"
+    ) {
+        val cleanTrx = trxId.trim().uppercase()
+        val cleanSender = senderMobile.trim()
+        if (amountBdt <= 0.0) {
+            showMessage("Please enter a valid positive amount.")
+            return
+        }
+        if (cleanTrx.length < 6) {
+            showMessage("Please enter a valid Transaction ID (at least 6 characters).")
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAutoPayBusy = true, isLoading = true, errorBanner = null) }
+            val req = AutoPaySubmitRequest(
+                method = method.trim().uppercase(),
+                amountBdt = amountBdt,
+                senderMobile = cleanSender,
+                trxId = cleanTrx,
+                purpose = purpose
+            )
+            when (val res = repository.submitAutoPayRequest(req)) {
+                is RepoResult.Success -> {
+                    val payload = res.data
+                    val nowFmt = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.ENGLISH).format(Date())
+                    _uiState.update { st ->
+                        val updatedList = listOf(payload.request) + st.myAutoPayRequests.filterNot { it.id == payload.request.id }
+                        st.copy(
+                            isAutoPayBusy = false,
+                            isLoading = false,
+                            currentUser = payload.profile ?: st.currentUser,
+                            myAutoPayRequests = updatedList,
+                            statusBanner = res.message ?: if (payload.verified) "Payment verified automatically!" else "Payment request submitted (PENDING).",
+                            winterlandsReceiptInfo = if (payload.verified && payload.profile != null) {
+                                VerifiedWelcomeInfo(
+                                    userName = payload.profile.name,
+                                    uid = payload.profile.uid,
+                                    planName = "$purpose (${payload.request.method})",
+                                    purchasedAtFormatted = nowFmt,
+                                    planPriceBdt = payload.request.creditedBdt,
+                                    netPaidBdt = payload.request.expectedTotalBdt,
+                                    expiresAtFormatted = "TrxID: ${payload.request.trxId}"
+                                )
+                            } else st.winterlandsReceiptInfo
+                        )
+                    }
+                    if (payload.verified) {
+                        refreshSessionData()
+                    }
+                }
+                is RepoResult.Error -> {
+                    _uiState.update { it.copy(isAutoPayBusy = false, isLoading = false, errorBanner = res.message) }
+                }
+            }
+        }
+    }
+
+    // --- 2-Hour Daily Activity Goal Tracker ---
+    private var unsyncedActivitySeconds = 0
+
+    fun recordForegroundActivityTick(deltaSeconds: Int = 15, forceSync: Boolean = false) {
+        val user = _uiState.value.currentUser ?: return
+        viewModelScope.launch {
+            val today = todayDateKey()
+            val totalLocal = repository.addDailyActivitySeconds(
+                dateKey = today,
+                deltaSeconds = deltaSeconds,
+                serverSeconds = user.dailyActivitySeconds.takeIf { it > 0 }
+            )
+            val localPct = ((totalLocal * 100.0) / 7200.0).toInt().coerceIn(0, 100)
+            _uiState.update { state ->
+                val cur = state.currentUser ?: return@update state
+                state.copy(
+                    currentUser = cur.copy(
+                        dailyActivitySeconds = maxOf(cur.dailyActivitySeconds, totalLocal),
+                        dailyActivityPercent = maxOf(cur.dailyActivityPercent, localPct)
+                    )
+                )
+            }
+            unsyncedActivitySeconds += deltaSeconds
+            if (forceSync || unsyncedActivitySeconds >= 45) {
+                val toSend = unsyncedActivitySeconds.coerceIn(0, 300)
+                unsyncedActivitySeconds = 0
+                if (toSend > 0) {
+                    when (val res = repository.sendActivityPing(toSend)) {
+                        is RepoResult.Success -> {
+                            repository.addDailyActivitySeconds(
+                                dateKey = res.data.dateKey.ifBlank { today },
+                                deltaSeconds = 0,
+                                serverSeconds = res.data.dailyActivitySeconds
+                            )
+                            _uiState.update { state ->
+                                val cur = state.currentUser ?: return@update state
+                                state.copy(
+                                    currentUser = cur.copy(
+                                        dailyActivitySeconds = res.data.dailyActivitySeconds,
+                                        dailyActivityPercent = res.data.dailyActivityPercent
+                                    )
+                                )
+                            }
+                        }
+                        is RepoResult.Error -> Unit
+                    }
+                }
+            }
+        }
+    }
+
+    // --- P2P FSD Deposit Marketplace & Escrow Chat ---
+    fun loadP2pAds() {
+        viewModelScope.launch {
+            when (val res = repository.getP2pAds()) {
+                is RepoResult.Success -> _uiState.update { it.copy(p2pAds = res.data) }
+                is RepoResult.Error -> Unit
+            }
+        }
+    }
+
+    fun loadP2pSellerSummary() {
+        viewModelScope.launch {
+            when (val res = repository.getP2pSellerSummary()) {
+                is RepoResult.Success -> _uiState.update { it.copy(p2pSellerSummary = res.data) }
+                is RepoResult.Error -> Unit
+            }
+        }
+    }
+
+    fun loadMyP2pOrders() {
+        viewModelScope.launch {
+            when (val res = repository.getMyP2pOrders()) {
+                is RepoResult.Success -> _uiState.update { it.copy(myP2pOrders = res.data) }
+                is RepoResult.Error -> Unit
+            }
+        }
+    }
+
+    fun createP2pAd(
+        rateBdtPerFsd: Double,
+        releaseMinutes: Int,
+        instructions: String,
+        banks: List<String>,
+        activeDays: Int,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isP2pBusy = true, isLoading = true, errorBanner = null) }
+            val req = P2pCreateAdRequest(
+                rateBdtPerFsd = rateBdtPerFsd,
+                releaseMinutes = releaseMinutes,
+                instructions = instructions.trim(),
+                banks = banks,
+                activeDays = activeDays
+            )
+            when (val res = repository.createP2pAd(req)) {
+                is RepoResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            isP2pBusy = false,
+                            isLoading = false,
+                            statusBanner = "P2P Advertisement posted live!"
+                        )
+                    }
+                    loadP2pSellerSummary()
+                    loadP2pAds()
+                    loadPublisherDashboard()
+                    loadTransactions()
+                    onSuccess()
+                }
+                is RepoResult.Error -> {
+                    _uiState.update { it.copy(isP2pBusy = false, isLoading = false, errorBanner = res.message) }
+                }
+            }
+        }
+    }
+
+    fun toggleP2pAd(adId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isP2pBusy = true) }
+            when (val res = repository.toggleP2pAd(adId)) {
+                is RepoResult.Success -> {
+                    _uiState.update { it.copy(isP2pBusy = false, statusBanner = "P2P Ad status updated.") }
+                    loadP2pSellerSummary()
+                    loadP2pAds()
+                }
+                is RepoResult.Error -> {
+                    _uiState.update { it.copy(isP2pBusy = false, errorBanner = res.message) }
+                }
+            }
+        }
+    }
+
+    fun placeP2pOrder(adId: String, amountFsd: Double, selectedBank: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isP2pBusy = true, isLoading = true, errorBanner = null) }
+            when (val res = repository.placeP2pOrder(P2pPlaceOrderRequest(adId, amountFsd, selectedBank))) {
+                is RepoResult.Success -> {
+                    val order = res.data
+                    _uiState.update {
+                        it.copy(
+                            isP2pBusy = false,
+                            isLoading = false,
+                            activeP2pOrder = order,
+                            activeP2pMessages = emptyList(),
+                            statusBanner = "Order ${order.orderRef} opened! Pay Seller and confirm in chat."
+                        )
+                    }
+                    openP2pOrderChat(order.id)
+                    loadMyP2pOrders()
+                    loadTransactions()
+                }
+                is RepoResult.Error -> {
+                    _uiState.update { it.copy(isP2pBusy = false, isLoading = false, errorBanner = res.message) }
+                }
+            }
+        }
+    }
+
+    fun openP2pOrderChat(orderId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isP2pBusy = true) }
+            val orderRes = repository.getP2pOrder(orderId)
+            val msgsRes = repository.getP2pOrderMessages(orderId)
+            if (orderRes is RepoResult.Success) {
+                _uiState.update {
+                    it.copy(
+                        isP2pBusy = false,
+                        activeP2pOrder = orderRes.data,
+                        activeP2pMessages = if (msgsRes is RepoResult.Success) msgsRes.data else it.activeP2pMessages
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        isP2pBusy = false,
+                        errorBanner = (orderRes as? RepoResult.Error)?.message ?: "Could not open P2P order."
+                    )
+                }
+            }
+        }
+    }
+
+    fun closeP2pOrderChat() {
+        _uiState.update { it.copy(activeP2pOrder = null, activeP2pMessages = emptyList()) }
+    }
+
+    fun refreshActiveP2pOrder() {
+        val current = _uiState.value.activeP2pOrder ?: return
+        val myUid = _uiState.value.currentUser?.uid
+        viewModelScope.launch {
+            val orderRes = repository.getP2pOrder(current.id)
+            val msgsRes = repository.getP2pOrderMessages(current.id)
+            if (orderRes is RepoResult.Success) {
+                val updatedOrder = orderRes.data
+                val justReleasedForBuyer = current.status != "RELEASED" &&
+                    updatedOrder.status == "RELEASED" &&
+                    updatedOrder.buyerUid == myUid
+                _uiState.update {
+                    it.copy(
+                        activeP2pOrder = updatedOrder,
+                        activeP2pMessages = if (msgsRes is RepoResult.Success) msgsRes.data else it.activeP2pMessages,
+                        p2pReleasedPopupOrder = if (justReleasedForBuyer) updatedOrder else it.p2pReleasedPopupOrder
+                    )
+                }
+                if (justReleasedForBuyer) {
+                    refreshSessionData()
+                    loadTransactions()
+                }
+            }
+        }
+    }
+
+    fun sendP2pOrderText(orderId: String, text: String) {
+        if (text.isBlank()) return
+        viewModelScope.launch {
+            when (val res = repository.sendP2pOrderMessage(orderId, "TEXT", text.trim(), 0)) {
+                is RepoResult.Success -> _uiState.update {
+                    it.copy(activeP2pMessages = it.activeP2pMessages + res.data)
+                }
+                is RepoResult.Error -> _uiState.update { it.copy(errorBanner = res.message) }
+            }
+        }
+    }
+
+    fun sendP2pOrderVoice(orderId: String, audioFile: File, durationSec: Int) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(statusBanner = "Sending voice note...") }
+            when (val up = repository.uploadFileToR2(audioFile, "audio/mp4", "p2p_voice")) {
+                is RepoResult.Success -> {
+                    when (val res = repository.sendP2pOrderMessage(orderId, "VOICE", up.data, durationSec.coerceAtLeast(1))) {
+                        is RepoResult.Success -> _uiState.update {
+                            it.copy(activeP2pMessages = it.activeP2pMessages + res.data, statusBanner = null)
+                        }
+                        is RepoResult.Error -> _uiState.update { it.copy(errorBanner = res.message, statusBanner = null) }
+                    }
+                }
+                is RepoResult.Error -> _uiState.update { it.copy(errorBanner = up.message, statusBanner = null) }
+            }
+            runCatching { audioFile.delete() }
+        }
+    }
+
+    fun markP2pOrderPaid(orderId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isP2pBusy = true, isLoading = true, errorBanner = null) }
+            when (val res = repository.markP2pOrderPaid(orderId)) {
+                is RepoResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            isP2pBusy = false,
+                            isLoading = false,
+                            activeP2pOrder = res.data,
+                            statusBanner = "Seller notified of your payment!"
+                        )
+                    }
+                    refreshActiveP2pOrder()
+                    loadMyP2pOrders()
+                }
+                is RepoResult.Error -> {
+                    _uiState.update { it.copy(isP2pBusy = false, isLoading = false, errorBanner = res.message) }
+                }
+            }
+        }
+    }
+
+    fun markP2pOrderNotReceived(orderId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isP2pBusy = true, isLoading = true, errorBanner = null) }
+            when (val res = repository.markP2pOrderNotReceived(orderId)) {
+                is RepoResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            isP2pBusy = false,
+                            isLoading = false,
+                            activeP2pOrder = res.data,
+                            statusBanner = "Buyer notified that payment was not received yet."
+                        )
+                    }
+                    refreshActiveP2pOrder()
+                    loadP2pSellerSummary()
+                }
+                is RepoResult.Error -> {
+                    _uiState.update { it.copy(isP2pBusy = false, isLoading = false, errorBanner = res.message) }
+                }
+            }
+        }
+    }
+
+    fun releaseP2pOrder(orderId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isP2pBusy = true, isLoading = true, errorBanner = null) }
+            when (val res = repository.releaseP2pOrder(orderId)) {
+                is RepoResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            isP2pBusy = false,
+                            isLoading = false,
+                            activeP2pOrder = res.data,
+                            statusBanner = "FSD released to buyer successfully!"
+                        )
+                    }
+                    refreshActiveP2pOrder()
+                    loadP2pSellerSummary()
+                    loadPublisherDashboard()
+                    loadTransactions()
+                }
+                is RepoResult.Error -> {
+                    _uiState.update { it.copy(isP2pBusy = false, isLoading = false, errorBanner = res.message) }
+                }
+            }
+        }
+    }
+
+    fun cancelP2pOrder(orderId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isP2pBusy = true, isLoading = true, errorBanner = null) }
+            when (val res = repository.cancelP2pOrder(orderId)) {
+                is RepoResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            isP2pBusy = false,
+                            isLoading = false,
+                            activeP2pOrder = res.data,
+                            statusBanner = "Order cancelled."
+                        )
+                    }
+                    refreshActiveP2pOrder()
+                    loadMyP2pOrders()
+                    loadP2pSellerSummary()
+                    loadPublisherDashboard()
+                    loadTransactions()
+                }
+                is RepoResult.Error -> {
+                    _uiState.update { it.copy(isP2pBusy = false, isLoading = false, errorBanner = res.message) }
+                }
+            }
+        }
+    }
+
+    fun dismissP2pReleasedPopup() {
+        _uiState.update { it.copy(p2pReleasedPopupOrder = null) }
     }
 }

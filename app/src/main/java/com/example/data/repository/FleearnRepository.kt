@@ -192,8 +192,12 @@ class FleearnRepository(
         showLastSeen: Boolean,
         showPhoto: Boolean,
         showTyping: Boolean,
-        showRead: Boolean
-    ) = prefs.updateDiscoverPrivacy(showLastSeen, showPhoto, showTyping, showRead)
+        showRead: Boolean,
+        blockIncomingMessages: Boolean? = null
+    ) = prefs.updateDiscoverPrivacy(showLastSeen, showPhoto, showTyping, showRead, blockIncomingMessages)
+
+    suspend fun addDailyActivitySeconds(dateKey: String, deltaSeconds: Int, serverSeconds: Int? = null): Int =
+        prefs.addDailyActivitySeconds(dateKey, deltaSeconds, serverSeconds)
 
     suspend fun recordAdViewTimestamp(epochMs: Long) = prefs.recordAdViewTimestamp(epochMs)
 
@@ -987,6 +991,21 @@ class FleearnRepository(
         return res
     }
 
+    suspend fun submitAutoPayRequest(req: AutoPaySubmitRequest): RepoResult<AutoPaySubmitResponse> {
+        val res = safeCall { api.submitAutoPayRequest(req) }
+        if (res is RepoResult.Success) {
+            res.data.profile?.let {
+                if (!com.example.domain.logic.FleearnDomainEngine.isBlockedPrivilegedRole(it.role.name)) {
+                    cacheProfile(it)
+                }
+            }
+        }
+        return res
+    }
+
+    suspend fun getMyAutoPayRequests(): RepoResult<List<AutoPayRequestItem>> =
+        safeCall { api.getMyAutoPayRequests() }
+
     // --- Freelancing Gigs & Escrow Orders ---
     suspend fun getFreelanceGigs(query: String? = null): RepoResult<List<FreelanceGig>> =
         safeCall { api.getFreelanceGigs(query) }
@@ -1047,4 +1066,75 @@ class FleearnRepository(
 
     suspend fun reviewRoasting(id: String, status: String): RepoResult<Unit> =
         safeCall { api.reviewRoasting(ModeratorReviewActionRequest(id, status)) }
+
+    // --- Daily Activity Ping (2h Goal) ---
+    suspend fun sendActivityPing(deltaSeconds: Int): RepoResult<ActivityPingResponse> =
+        safeCall { api.sendActivityPing(ActivityPingRequest(deltaSeconds)) }
+
+    // --- Discover Privacy, Block & Mute ---
+    suspend fun getDiscoverPrivacy(): RepoResult<DiscoverPrivacyPayload> =
+        safeCall { api.getDiscoverPrivacy() }
+
+    suspend fun updateDiscoverPrivacy(payload: DiscoverPrivacyPayload): RepoResult<UserProfile> {
+        val res = safeCall { api.updateDiscoverPrivacy(payload) }
+        if (res is RepoResult.Success) cacheProfile(res.data)
+        return res
+    }
+
+    suspend fun getBlockedUsers(): RepoResult<List<BlockedUserItem>> =
+        safeCall { api.getBlockedUsers() }
+
+    suspend fun blockUserRemote(targetUid: String, targetName: String?): RepoResult<Unit> =
+        safeCall { api.blockUser(BlockTargetRequest(targetUid, targetName)) }
+
+    suspend fun unblockUserRemote(targetUid: String): RepoResult<Unit> =
+        safeCall { api.unblockUser(BlockTargetRequest(targetUid)) }
+
+    suspend fun toggleMuteChatRemote(peerUid: String): RepoResult<MutePeerResponse> =
+        safeCall { api.toggleMuteChat(MutePeerRequest(peerUid)) }
+
+    // --- P2P FSD Deposit Marketplace ---
+    suspend fun getP2pAds(): RepoResult<List<P2pAdItem>> =
+        safeCall { api.getP2pAds() }
+
+    suspend fun createP2pAd(req: P2pCreateAdRequest): RepoResult<P2pAdItem> =
+        safeCall { api.createP2pAd(req) }
+
+    suspend fun getP2pSellerSummary(): RepoResult<P2pSellerSummary> =
+        safeCall { api.getP2pSellerSummary() }
+
+    suspend fun toggleP2pAd(adId: String): RepoResult<Unit> =
+        safeCall { api.toggleP2pAd(adId) }
+
+    suspend fun placeP2pOrder(req: P2pPlaceOrderRequest): RepoResult<P2pOrderItem> =
+        safeCall { api.placeP2pOrder(req) }
+
+    suspend fun getMyP2pOrders(): RepoResult<List<P2pOrderItem>> =
+        safeCall { api.getMyP2pOrders() }
+
+    suspend fun getP2pOrder(orderId: String): RepoResult<P2pOrderItem> =
+        safeCall { api.getP2pOrder(orderId) }
+
+    suspend fun getP2pOrderMessages(orderId: String): RepoResult<List<P2pOrderMessage>> =
+        safeCall { api.getP2pOrderMessages(orderId) }
+
+    suspend fun sendP2pOrderMessage(
+        orderId: String,
+        messageType: String,
+        content: String,
+        voiceDurationSec: Int = 0
+    ): RepoResult<P2pOrderMessage> =
+        safeCall { api.sendP2pOrderMessage(orderId, P2pSendMessageRequest(messageType, content, voiceDurationSec)) }
+
+    suspend fun markP2pOrderPaid(orderId: String): RepoResult<P2pOrderItem> =
+        safeCall { api.markP2pOrderPaid(orderId) }
+
+    suspend fun markP2pOrderNotReceived(orderId: String): RepoResult<P2pOrderItem> =
+        safeCall { api.markP2pOrderNotReceived(orderId) }
+
+    suspend fun releaseP2pOrder(orderId: String): RepoResult<P2pOrderItem> =
+        safeCall { api.releaseP2pOrder(orderId) }
+
+    suspend fun cancelP2pOrder(orderId: String): RepoResult<P2pOrderItem> =
+        safeCall { api.cancelP2pOrder(orderId) }
 }

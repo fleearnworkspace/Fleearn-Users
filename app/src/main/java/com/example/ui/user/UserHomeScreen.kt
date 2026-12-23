@@ -325,18 +325,31 @@ fun UserHomeScreen(
         // Daily Activity Progress Card
         item {
             Spacer(Modifier.height(14.dp))
-            val pct = (profile?.dailyActivityPercent ?: 0).coerceIn(0, 100)
+            val secs = (profile?.dailyActivitySeconds ?: 0).coerceAtLeast(0)
+            val pct = maxOf(
+                (profile?.dailyActivityPercent ?: 0),
+                ((secs * 100.0) / 7200.0).toInt()
+            ).coerceIn(0, 100)
+            val mins = secs / 60
             FleearnLuxuryCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
+                    .testTag("user_daily_activity_card")
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(strings.dailyActivityLabel, style = MaterialTheme.typography.titleMedium)
+                    Column {
+                        Text(strings.dailyActivityLabel, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "2h Daily Goal · ${mins}m / 120m active",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Text("$pct%", color = FleearnMagentaBright, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(10.dp))
@@ -346,12 +359,16 @@ fun UserHomeScreen(
                     trackColor = ext.softAccentBg,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(5.dp)
+                        .height(6.dp)
                         .clip(CircleShape)
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "Stay active every day — your account score grows with your activity.",
+                    text = if (pct >= 100) {
+                        "Daily 2-hour activity target completed! Great consistency."
+                    } else {
+                        "Stay active in the app for 2 hours daily to hit 100%."
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

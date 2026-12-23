@@ -333,7 +333,14 @@ data class PeerKeyLookupResponse(
     val name: String,
     val photoUrl: String?,
     val publicKeyBase64: String,
-    val activePlan: String
+    val activePlan: String,
+    val role: String = "USER",
+    val canMessage: Boolean = true,
+    val privacyBlocked: Boolean = false,
+    val privacyMessage: String = "",
+    val isBlocked: Boolean = false,
+    val isMuted: Boolean = false,
+    val isOnline: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)
@@ -795,4 +802,81 @@ data class PurchaseCourseRequest(
 @JsonClass(generateAdapter = true)
 data class RoastingSubmitRequest(
     val commentText: String
+)
+
+@JsonClass(generateAdapter = true)
+data class ActivityPingRequest(
+    val deltaSeconds: Int
+)
+
+@JsonClass(generateAdapter = true)
+data class ActivityPingResponse(
+    val dateKey: String = "",
+    val dailyActivitySeconds: Int = 0,
+    val dailyActivityPercent: Int = 0
+)
+
+@JsonClass(generateAdapter = true)
+data class DiscoverPrivacyPayload(
+    val blockIncomingMessages: Boolean = false,
+    val showReadReceipts: Boolean = true,
+    val showTypingIndicator: Boolean = true,
+    val showLastSeen: Boolean = true,
+    val showProfilePhoto: Boolean = true
+)
+
+@JsonClass(generateAdapter = true)
+data class BlockTargetRequest(
+    val targetUid: String,
+    val targetName: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class MutePeerRequest(
+    val peerUid: String
+)
+
+@JsonClass(generateAdapter = true)
+data class MutePeerResponse(
+    val peerUid: String = "",
+    val isMuted: Boolean = false
+)
+
+@JsonClass(generateAdapter = true)
+data class P2pCreateAdRequest(
+    val rateBdtPerFsd: Double,
+    val releaseMinutes: Int,
+    val instructions: String,
+    val banks: List<String>,
+    val activeDays: Int
+)
+
+@JsonClass(generateAdapter = true)
+data class P2pPlaceOrderRequest(
+    val adId: String,
+    val amountFsd: Double,
+    val selectedBank: String
+)
+
+@JsonClass(generateAdapter = true)
+data class P2pSendMessageRequest(
+    val messageType: String = "TEXT",
+    val content: String,
+    val voiceDurationSec: Int = 0
+)
+
+@JsonClass(generateAdapter = true)
+data class AutoPaySubmitRequest(
+    val method: String,
+    val amountBdt: Double,
+    val senderMobile: String,
+    val trxId: String,
+    val purpose: String = "DEPOSIT"
+)
+
+@JsonClass(generateAdapter = true)
+data class AutoPaySubmitResponse(
+    val request: AutoPayRequestItem,
+    val verified: Boolean = false,
+    val profile: UserProfile? = null
 )

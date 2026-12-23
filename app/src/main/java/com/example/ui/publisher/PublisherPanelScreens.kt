@@ -41,6 +41,7 @@ import coil.compose.AsyncImage
 import com.example.core.localization.LocalAppCurrency
 import com.example.core.localization.LocalFleearnStrings
 import com.example.core.localization.formatMoney
+import com.example.data.remote.PeerKeyLookupResponse
 import com.example.data.remote.PublisherDashboardResponse
 import com.example.domain.logic.FleearnDomainEngine
 import com.example.domain.model.*
@@ -53,6 +54,7 @@ import com.example.ui.theme.LocalFleearnFontFamily
 import com.example.ui.user.CreateMicroJobDialog
 import com.example.ui.user.FreelanceMarketplaceScreen
 import com.example.ui.user.NoticeScreen
+import com.example.ui.user.PublisherP2pHubScreen
 import com.example.ui.user.WithdrawScreen
 
 @Composable
@@ -68,6 +70,17 @@ fun PublisherPanelRoot(
     onRequestBiometricPin: () -> String? = { null },
     onShowError: (String) -> Unit = {},
     publisherChats: List<PublisherChatThreadSummary> = emptyList(),
+    activePeerLookup: PeerKeyLookupResponse? = null,
+    onLookupPeerUid: (String) -> Unit = {},
+    onToggleMuteThread: (String) -> Unit = {},
+    onBlockUid: (uid: String, name: String) -> Unit = { _, _ -> },
+    onUnblockUid: (uid: String) -> Unit = {},
+    p2pSellerSummary: P2pSellerSummary = P2pSellerSummary(),
+    isP2pBusy: Boolean = false,
+    onLoadP2pSellerSummary: () -> Unit = {},
+    onCreateP2pAd: (rateBdtPerFsd: Double, releaseMinutes: Int, instructions: String, banks: List<String>, activeDays: Int, onSuccess: () -> Unit) -> Unit = { _, _, _, _, _, _ -> },
+    onToggleP2pAd: (String) -> Unit = {},
+    onOpenP2pOrderChat: (String) -> Unit = {},
     freelanceGigs: List<FreelanceGig> = emptyList(),
     myFreelanceOrders: List<FreelanceOrder> = emptyList(),
     onLoadFreelanceHub: (String?) -> Unit = {},
@@ -88,7 +101,8 @@ fun PublisherPanelRoot(
     onSubmitWithdraw: (String, String, Double, String, BankDetailsPayload?) -> Unit,
     onLoadNotices: () -> Unit,
     onOpenUrl: (String) -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    profileTabContent: @Composable () -> Unit = {}
 ) {
     val strings = LocalFleearnStrings.current
     var selectedTab by remember { mutableStateOf("dashboard") }
@@ -133,14 +147,31 @@ fun PublisherPanelRoot(
             }
             return
         }
+        "p2p" -> {
+            Box(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
+                PublisherP2pHubScreen(
+                    profile = profile,
+                    summary = p2pSellerSummary,
+                    isBusy = isP2pBusy || isLoading,
+                    onBack = { subView = null },
+                    onRefresh = onLoadP2pSellerSummary,
+                    onCreateAd = onCreateP2pAd,
+                    onToggleAd = onToggleP2pAd,
+                    onOpenOrderChat = onOpenP2pOrderChat
+                )
+            }
+            return
+        }
     }
 
     val tabs = remember(strings) {
         listOf(
             NavTabSpec("create", strings.navCreate, Icons.Filled.AddCircleOutline),
-            NavTabSpec("dashboard", strings.navDashboard, Icons.Filled.Dashboard, isBoldCenter = true),
+            NavTabSpec("dashboard", "Panel", Icons.Filled.Dashboard, isBoldCenter = true),
+            NavTabSpec("chat", "Chat", Icons.Filled.Chat),
             NavTabSpec("gigs", "Gigs", Icons.Filled.WorkOutline),
-            NavTabSpec("explore", strings.navExplore, Icons.Filled.Explore)
+            NavTabSpec("explore", strings.navExplore, Icons.Filled.Explore),
+            NavTabSpec("profile", "Profile", Icons.Filled.Person)
         )
     }
 
@@ -151,6 +182,7 @@ fun PublisherPanelRoot(
                 categories = dynamicJobCategories,
                 productCategories = productCategories,
                 isLoading = isLoading,
+                onOpenP2p = { subView = "p2p" },
                 onCreateMicroJob = onCreateMicroJob,
                 onCreateAd = onCreateAd,
                 onCreateProduct = onCreateProduct
@@ -161,7 +193,12 @@ fun PublisherPanelRoot(
                 unreadNotificationCount = unreadNotificationCount,
                 publisherChats = publisherChats,
                 freelanceOrdersCount = myFreelanceOrders.size,
+                p2pActiveOrdersCount = p2pSellerSummary.activeOrders.size,
                 onBrowseGigs = { selectedTab = "gigs" },
+                onOpenChatTab = {
+                    onRefreshChats()
+                    selectedTab = "chat"
+                },
                 onRefreshChats = onRefreshChats,
                 onNotificationsClick = onNotificationsClick,
                 onDepositClick = onDepositClick,
@@ -174,6 +211,30 @@ fun PublisherPanelRoot(
                 onOpenUrl = onOpenUrl,
                 onLogout = onLogout
             )
+            "chat" -> {
+                LaunchedEffect(Unit) {
+                    onRefreshChats()
+                    onLoadP2pSellerSummary()
+                }
+                PublisherChatHubTab(
+                    profile = profile,
+                    chats = publisherChats,
+                    p2pOrders = p2pSellerSummary.activeOrders,
+                    activePeerLookup = activePeerLookup,
+                    onLookupUid = onLookupPeerUid,
+                    onRefresh = {
+                        onRefreshChats()
+                        onLoadP2pSellerSummary()
+                    },
+                    onOpenChat = { peerUid, peerName ->
+                        onOpenBuyerChat(peerUid, profile?.uid.orEmpty(), peerName)
+                    },
+                    onOpenP2pOrderChat = onOpenP2pOrderChat,
+                    onToggleMute = onToggleMuteThread,
+                    onBlockUid = onBlockUid,
+                    onUnblockUid = onUnblockUid
+                )
+            }
             "gigs" -> {
                 LaunchedEffect(Unit) { onLoadFreelanceHub(null) }
                 FreelanceMarketplaceScreen(
@@ -192,6 +253,7 @@ fun PublisherPanelRoot(
                 )
             }
             "explore" -> PublisherExploreTab(dashboard = dashboard)
+            "profile" -> profileTabContent()
         }
 
         FloatingGlassBottomNavBar(
@@ -209,6 +271,7 @@ private fun PublisherCreateTab(
     categories: List<JobCategory>,
     productCategories: List<MarketplaceCategory>,
     isLoading: Boolean,
+    onOpenP2p: () -> Unit,
     onCreateMicroJob: (String, String, String, List<Uri>, Double, Int, String, List<MicroJobProofField>) -> Unit,
     onCreateAd: (String, Uri?, Boolean, String, String?) -> Unit,
     onCreateProduct: (String, String, String, List<Uri>, Int, Double, Double, List<ProductVariantBox>, String) -> Unit
@@ -216,7 +279,6 @@ private fun PublisherCreateTab(
     var showCreateJob by remember { mutableStateOf(false) }
     var showCreateAd by remember { mutableStateOf(false) }
     var showCreateProduct by remember { mutableStateOf(false) }
-    var showP2pUnavailable by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -252,10 +314,10 @@ private fun PublisherCreateTab(
         }
         item {
             PublisherCreateCard(
-                title = "P2P Service Post",
-                subtitle = "Temporary Unavailable",
+                title = "P2P FSD Marketplace & Escrow",
+                subtitle = "Sell FSD • Create Ads (10 BDT + 0.10/day) • Manage Orders & History",
                 icon = Icons.Filled.SwapHoriz,
-                onClick = { showP2pUnavailable = true }
+                onClick = onOpenP2p
             )
         }
     }
@@ -293,15 +355,6 @@ private fun PublisherCreateTab(
                 showCreateProduct = false
                 onCreateProduct(t, d, c, imgs, slots, adminP, resellP, variants, regionType)
             }
-        )
-    }
-
-    if (showP2pUnavailable) {
-        AlertDialog(
-            onDismissRequest = { showP2pUnavailable = false },
-            title = { Text("P2P Service Post") },
-            text = { Text("This service is temporarily unavailable.") },
-            confirmButton = { FleearnPrimaryButton("OK", onClick = { showP2pUnavailable = false }) }
         )
     }
 }
@@ -357,7 +410,9 @@ private fun PublisherDashboardTab(
     unreadNotificationCount: Int,
     publisherChats: List<PublisherChatThreadSummary>,
     freelanceOrdersCount: Int,
+    p2pActiveOrdersCount: Int,
     onBrowseGigs: () -> Unit,
+    onOpenChatTab: () -> Unit,
     onRefreshChats: () -> Unit,
     onNotificationsClick: () -> Unit,
     onDepositClick: () -> Unit,
@@ -386,7 +441,7 @@ private fun PublisherDashboardTab(
         Triple("campaigns", "Campaigns (${dashboard?.myAds?.size ?: 0})", Icons.Filled.Campaign),
         Triple("orders", "Orders (${dashboard?.myOrders?.size ?: 0})", Icons.Filled.Inventory),
         Triple("messages", "Messages (${publisherChats.size})", Icons.Filled.Chat),
-        Triple("p2p_orders", "P2P Orders", Icons.Filled.SwapHorizontalCircle),
+        Triple("p2p", "P2P ($p2pActiveOrdersCount)", Icons.Filled.SwapHorizontalCircle),
         Triple("notice", "Notice", Icons.Filled.Notifications),
         Triple("withdraw", "Withdraw", Icons.Filled.AccountBalanceWallet),
         Triple("support", "Support", Icons.Filled.SupportAgent),
@@ -534,13 +589,13 @@ private fun PublisherDashboardTab(
                             FleearnLuxuryCard(
                                 onClick = {
                                     when (key) {
-                                        "notice", "withdraw" -> onQuickOption(key)
+                                        "notice", "withdraw", "p2p" -> onQuickOption(key)
                                         "support" -> supportOrReportType = "SUPPORT"
                                         "report" -> supportOrReportType = "REPORT"
                                         "feedback" -> showFeedbackDialog = true
                                         "messages" -> {
                                             onRefreshChats()
-                                            activeListModal = "messages"
+                                            onOpenChatTab()
                                         }
                                         else -> {
                                             selectedJobForSubmissions = null
@@ -1221,4 +1276,265 @@ private fun CreateProductPostDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
+}
+
+@Composable
+private fun PublisherChatHubTab(
+    profile: UserProfile?,
+    chats: List<PublisherChatThreadSummary>,
+    p2pOrders: List<P2pOrderItem>,
+    activePeerLookup: PeerKeyLookupResponse?,
+    onLookupUid: (String) -> Unit,
+    onRefresh: () -> Unit,
+    onOpenChat: (peerUid: String, peerName: String) -> Unit,
+    onOpenP2pOrderChat: (String) -> Unit,
+    onToggleMute: (String) -> Unit,
+    onBlockUid: (uid: String, name: String) -> Unit,
+    onUnblockUid: (String) -> Unit
+) {
+    val ext = LocalFleearnColors.current
+    var uidQuery by remember { mutableStateOf("") }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Messages & Escrow Chat", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Message any user by UID or continue conversations with voice notes",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = onRefresh, modifier = Modifier.minimumInteractiveComponentSize()) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh Chats")
+                }
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FleearnCompactSearchField(
+                    value = uidQuery,
+                    onValueChange = {
+                        val clean = it.filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(16)
+                        uidQuery = clean
+                        if (clean.length >= 6) onLookupUid(clean) else if (clean.isEmpty()) onLookupUid("")
+                    },
+                    placeholder = "Search User UID to start direct chat...",
+                    modifier = Modifier.weight(1f),
+                    testTag = "pub_chat_uid_search"
+                )
+                if (uidQuery.length >= 6) {
+                    FleearnPrimaryButton(
+                        text = "Find",
+                        onClick = { onLookupUid(uidQuery.trim()) }
+                    )
+                }
+            }
+        }
+
+        if (uidQuery.length >= 6 && activePeerLookup != null && activePeerLookup.uid != profile?.uid) {
+            item {
+                FleearnLuxuryCard(
+                    borderColor = if (activePeerLookup.canMessage) FleearnMagenta.copy(alpha = 0.6f) else MaterialTheme.colorScheme.error.copy(alpha = 0.6f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(ext.softAccentBg)
+                        ) {
+                            Text(
+                                text = activePeerLookup.name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "U",
+                                color = FleearnMagentaBright,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (!activePeerLookup.photoUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = activePeerLookup.photoUrl,
+                                    contentDescription = activePeerLookup.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(activePeerLookup.name.ifBlank { activePeerLookup.uid }, fontWeight = FontWeight.Bold)
+                            Text(
+                                "UID: ${activePeerLookup.uid} • ${activePeerLookup.role}" + if (activePeerLookup.isOnline) " • Online" else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = FleearnMagentaBright
+                            )
+                        }
+                        if (activePeerLookup.canMessage) {
+                            FleearnPrimaryButton(
+                                text = "Message",
+                                icon = Icons.Filled.Chat,
+                                onClick = {
+                                    onOpenChat(activePeerLookup.uid, activePeerLookup.name.ifBlank { activePeerLookup.uid })
+                                }
+                            )
+                        } else if (activePeerLookup.isBlocked) {
+                            OutlinedButton(
+                                onClick = { onUnblockUid(activePeerLookup.uid) },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text("Unblock")
+                            }
+                        }
+                    }
+                    if (!activePeerLookup.canMessage) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = activePeerLookup.privacyMessage.ifBlank { "Due to this user's privacy settings, you cannot message them." },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+        }
+
+        if (p2pOrders.isNotEmpty()) {
+            item {
+                Text(
+                    "Active P2P Escrow Chats (${p2pOrders.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = FleearnMagentaBright
+                )
+            }
+            items(p2pOrders, key = { "p2p_${it.id}" }) { order ->
+                FleearnLuxuryCard(
+                    onClick = { onOpenP2pOrderChat(order.id) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.SwapHorizontalCircle, contentDescription = null, tint = FleearnMagentaBright, modifier = Modifier.size(34.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("${order.orderRef} • ${order.buyerName}", fontWeight = FontWeight.Bold)
+                            Text(
+                                "${String.format(java.util.Locale.US, "%.2f", order.amountFsd)} FSD (৳${String.format(java.util.Locale.US, "%.2f", order.payableBdt)}) • ${order.status}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(Icons.Filled.ChevronRight, contentDescription = "Open Order Chat")
+                    }
+                }
+            }
+        }
+
+        item {
+            Text(
+                "Direct & Order Conversations (${chats.size})",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = FleearnMagentaBright
+            )
+        }
+
+        if (chats.isEmpty()) {
+            item {
+                DashedEmptyStateCard(
+                    icon = Icons.Filled.Chat,
+                    title = "No conversations yet",
+                    subtitle = "Search a user's UID above to start chatting, or reply to buyers directly."
+                )
+            }
+        } else {
+            items(chats, key = { it.buyerUid }) { thread ->
+                var showThreadMenu by remember { mutableStateOf(false) }
+                FleearnLuxuryCard(
+                    onClick = { onOpenChat(thread.buyerUid, thread.buyerName.ifBlank { thread.buyerUid }) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(ext.softAccentBg)
+                        ) {
+                            Text(
+                                text = thread.buyerName.ifBlank { thread.buyerUid }.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "U",
+                                color = FleearnMagentaBright,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (!thread.buyerPhotoUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = thread.buyerPhotoUrl,
+                                    contentDescription = thread.buyerName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(thread.buyerName.ifBlank { thread.buyerUid }, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (thread.isMuted) {
+                                    Icon(Icons.Filled.NotificationsOff, contentDescription = "Muted", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            Text(
+                                text = thread.lastMessage.ifBlank { "Tap to chat or send a voice note" },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Box {
+                            IconButton(
+                                onClick = { showThreadMenu = true },
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = "Thread Options")
+                            }
+                            DropdownMenu(expanded = showThreadMenu, onDismissRequest = { showThreadMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(if (thread.isMuted) "Unmute Notifications" else "Mute Notifications") },
+                                    onClick = {
+                                        showThreadMenu = false
+                                        onToggleMute(thread.buyerUid)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Block User", color = MaterialTheme.colorScheme.error) },
+                                    onClick = {
+                                        showThreadMenu = false
+                                        onBlockUid(thread.buyerUid, thread.buyerName.ifBlank { thread.buyerUid })
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

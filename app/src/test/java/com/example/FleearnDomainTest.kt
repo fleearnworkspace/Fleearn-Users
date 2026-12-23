@@ -38,6 +38,11 @@ class FleearnDomainTest {
 
         val validPremium = FleearnDomainEngine.validateWithdrawal(3000.0, PlanTier.PREMIUM, 10, 3500.0)
         assertNull(validPremium)
+
+        // Publisher withdrawal rules: min 1000, max 100000, max 2/month without needing user plan
+        assertNotNull(FleearnDomainEngine.validateWithdrawal(500.0, PlanTier.NONE, 0, 5000.0, role = UserRole.PUBLISHER))
+        assertNotNull(FleearnDomainEngine.validateWithdrawal(1000.0, PlanTier.NONE, 2, 5000.0, role = UserRole.PUBLISHER))
+        assertNull(FleearnDomainEngine.validateWithdrawal(1000.0, PlanTier.NONE, 1, 5000.0, role = UserRole.PUBLISHER))
     }
 
     @Test

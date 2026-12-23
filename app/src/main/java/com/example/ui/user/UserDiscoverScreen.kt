@@ -27,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -89,7 +90,9 @@ fun UserDiscoverScreen(
     onOpenPublisherChat: (buyerUid: String, publisherUid: String, title: String) -> Unit = { _, _, _ -> },
     @Suppress("UNUSED_PARAMETER") recentThreads: List<E2EMessageEntity> = emptyList(),
     @Suppress("UNUSED_PARAMETER") callLogs: List<CallLogEntity> = emptyList(),
-    @Suppress("UNUSED_PARAMETER") blockedUids: List<BlockedUidEntity> = emptyList(),
+    blockedUids: List<BlockedUidEntity> = emptyList(),
+    blockedUsersRemote: List<com.example.domain.model.BlockedUserItem> = emptyList(),
+    onLoadBlockedUsers: () -> Unit = {},
     activePeerLookup: PeerKeyLookupResponse? = null,
     @Suppress("UNUSED_PARAMETER") discoverAdmins: List<PeerKeyLookupResponse> = emptyList(),
     discoverGroups: List<DiscoverGroup> = emptyList(),
@@ -123,11 +126,11 @@ fun UserDiscoverScreen(
     onToggleSpeaker: () -> Unit = {},
     onSwitchCamera: () -> Unit = {},
     onEndCall: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onUpdatePrivacy: (lastSeen: Boolean, photo: Boolean, typing: Boolean, read: Boolean) -> Unit = { _, _, _, _ -> },
-    @Suppress("UNUSED_PARAMETER") onBlockUid: (uid: String, name: String) -> Unit = { _, _ -> },
-    @Suppress("UNUSED_PARAMETER") onUnblockUid: (uid: String) -> Unit = {},
+    onUpdatePrivacy: (lastSeen: Boolean, photo: Boolean, typing: Boolean, read: Boolean, blockIncomingMessages: Boolean) -> Unit = { _, _, _, _, _ -> },
+    onBlockUid: (uid: String, name: String) -> Unit = { _, _ -> },
+    onUnblockUid: (uid: String) -> Unit = {},
     @Suppress("UNUSED_PARAMETER") onDeleteThread: (peerUid: String) -> Unit = {},
-    @Suppress("UNUSED_PARAMETER") onToggleMuteThread: (uid: String) -> Unit = {},
+    onToggleMuteThread: (uid: String) -> Unit = {},
     @Suppress("UNUSED_PARAMETER") onRenameThread: (uid: String, customName: String) -> Unit = { _, _ -> },
     onJoinGroupInbox: (groupId: String) -> Unit = {},
     onLeaveGroupInbox: (groupId: String) -> Unit = {},
@@ -141,6 +144,7 @@ fun UserDiscoverScreen(
     var activeGroup by remember { mutableStateOf<DiscoverGroup?>(null) }
     var selectedGroupForMenu by remember { mutableStateOf<DiscoverGroup?>(null) }
     var pendingGroupCallRequest by remember { mutableStateOf<Triple<String, String, Boolean>?>(null) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
 
     val hasPremiumAccess = me?.activePlan == PlanTier.PREMIUM && !me.planExpired
 
@@ -277,12 +281,30 @@ fun UserDiscoverScreen(
                 }
             }
             item {
-                Text(
-                    text = "Publisher Conversations (${publisherChats.size})",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Conversations (${publisherChats.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    IconButton(
+                        onClick = {
+                            onLoadBlockedUsers()
+                            showPrivacyDialog = true
+                        },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("discover_privacy_settings_btn")
+                    ) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Chat Privacy & Blocked Users", tint = FleearnMagentaBright)
+                    }
+                }
             }
             if (publisherChats.isEmpty()) {
                 item {
@@ -304,10 +326,23 @@ fun UserDiscoverScreen(
                                 onOpenPublisherChat(myUid, thread.buyerUid, thread.buyerName.ifBlank { "Publisher" })
                             }
                         },
+                        onToggleMute = { onToggleMuteThread(thread.buyerUid) },
+                        onToggleBlock = { onBlockUid(thread.buyerUid, thread.buyerName.ifBlank { thread.buyerUid }) },
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                 }
             }
+        }
+        if (showPrivacyDialog) {
+            DiscoverPrivacyAndBlocksDialog(
+                me = me,
+                preferences = preferences,
+                blockedLocal = blockedUids,
+                blockedRemote = blockedUsersRemote,
+                onSavePrivacy = onUpdatePrivacy,
+                onUnblock = onUnblockUid,
+                onDismiss = { showPrivacyDialog = false }
+            )
         }
         return
     }
@@ -408,13 +443,24 @@ fun UserDiscoverScreen(
                     }
                 )
             }
+            IconButton(
+                onClick = {
+                    onLoadBlockedUsers()
+                    showPrivacyDialog = true
+                },
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("discover_privacy_settings_btn")
+            ) {
+                Icon(Icons.Filled.Settings, contentDescription = "Chat Privacy & Blocked Users", tint = FleearnMagentaBright)
+            }
         }
 
         // Direct Private Chat result when Premium user searches a User UID
         if (groupSearch.length >= 6 && activePeerLookup != null && activePeerLookup.uid != me?.uid) {
             Spacer(Modifier.height(10.dp))
             FleearnLuxuryCard(
-                borderColor = FleearnMagenta.copy(alpha = 0.55f),
+                borderColor = if (activePeerLookup.canMessage) FleearnMagenta.copy(alpha = 0.55f) else MaterialTheme.colorScheme.error.copy(alpha = 0.55f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
@@ -435,26 +481,54 @@ fun UserDiscoverScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "UID: ${activePeerLookup.uid} • ${activePeerLookup.activePlan}",
+                            text = "UID: ${activePeerLookup.uid} • ${activePeerLookup.activePlan}" +
+                                if (activePeerLookup.isOnline) " • Online" else "",
                             fontFamily = LocalFleearnFontFamily.current,
                             style = MaterialTheme.typography.labelSmall,
                             color = FleearnMagentaBright
                         )
                     }
-                    FleearnPrimaryButton(
-                        text = "Message",
-                        icon = Icons.Filled.Chat,
-                        onClick = {
-                            val myUid = me?.uid.orEmpty()
-                            if (myUid.isNotBlank()) {
-                                onOpenPublisherChat(
-                                    myUid,
-                                    activePeerLookup.uid,
-                                    activePeerLookup.name.ifBlank { activePeerLookup.uid }
-                                )
-                            }
+                    if (activePeerLookup.canMessage) {
+                        IconButton(
+                            onClick = { onBlockUid(activePeerLookup.uid, activePeerLookup.name.ifBlank { activePeerLookup.uid }) },
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        ) {
+                            Icon(Icons.Filled.Block, contentDescription = "Block User", tint = MaterialTheme.colorScheme.error)
+                        }
+                        FleearnPrimaryButton(
+                            text = "Message",
+                            icon = Icons.Filled.Chat,
+                            onClick = {
+                                val myUid = me?.uid.orEmpty()
+                                if (myUid.isNotBlank()) {
+                                    onOpenPublisherChat(
+                                        myUid,
+                                        activePeerLookup.uid,
+                                        activePeerLookup.name.ifBlank { activePeerLookup.uid }
+                                    )
+                                }
+                            },
+                            testTag = "discover_peer_message_btn"
+                        )
+                    } else if (activePeerLookup.isBlocked) {
+                        OutlinedButton(
+                            onClick = { onUnblockUid(activePeerLookup.uid) },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text("Unblock")
+                        }
+                    }
+                }
+                if (!activePeerLookup.canMessage) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = activePeerLookup.privacyMessage.ifBlank {
+                            "Due to this user's privacy settings, you cannot message them."
                         },
-                        testTag = "discover_peer_message_btn"
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.testTag("discover_peer_privacy_blocked_note")
                     )
                 }
             }
@@ -740,7 +814,9 @@ fun UserDiscoverScreen(
                                     if (myUid.isNotBlank()) {
                                         onOpenPublisherChat(myUid, thread.buyerUid, thread.buyerName.ifBlank { "Publisher" })
                                     }
-                                }
+                                },
+                                onToggleMute = { onToggleMuteThread(thread.buyerUid) },
+                                onToggleBlock = { onBlockUid(thread.buyerUid, thread.buyerName.ifBlank { thread.buyerUid }) }
                             )
                         }
                     }
@@ -798,15 +874,30 @@ fun UserDiscoverScreen(
             onDismiss = onDismissGroupInfo
         )
     }
+
+    if (showPrivacyDialog) {
+        DiscoverPrivacyAndBlocksDialog(
+            me = me,
+            preferences = preferences,
+            blockedLocal = blockedUids,
+            blockedRemote = blockedUsersRemote,
+            onSavePrivacy = onUpdatePrivacy,
+            onUnblock = onUnblockUid,
+            onDismiss = { showPrivacyDialog = false }
+        )
+    }
 }
 
 @Composable
 private fun PublisherChatThreadCard(
     thread: PublisherChatThreadSummary,
     onClick: () -> Unit,
+    onToggleMute: (() -> Unit)? = null,
+    onToggleBlock: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val ext = LocalFleearnColors.current
+    var showMenu by remember { mutableStateOf(false) }
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -824,15 +915,38 @@ private fun PublisherChatThreadCard(
                 .fillMaxWidth()
                 .padding(14.dp)
         ) {
-            UserAvatarCircle(photoUrl = thread.buyerPhotoUrl, displayName = thread.buyerName.ifBlank { "Publisher" }, size = 42.dp)
+            Box {
+                UserAvatarCircle(photoUrl = thread.buyerPhotoUrl, displayName = thread.buyerName.ifBlank { "User" }, size = 42.dp)
+                if (thread.isOnline) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(11.dp)
+                            .clip(CircleShape)
+                            .background(ext.profitGreen)
+                            .border(2.dp, MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                    )
+                }
+            }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = thread.buyerName.ifBlank { "Publisher" },
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = thread.buyerName.ifBlank { thread.buyerUid },
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (thread.isMuted) {
+                        Icon(
+                            Icons.Filled.NotificationsOff,
+                            contentDescription = "Muted",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
                 Text(
                     text = thread.lastMessage.ifBlank { "Tap to open chat" },
                     style = MaterialTheme.typography.bodySmall,
@@ -841,9 +955,145 @@ private fun PublisherChatThreadCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Open Chat", tint = FleearnMagentaBright)
+            if (onToggleMute != null || onToggleBlock != null) {
+                Box {
+                    IconButton(
+                        onClick = { showMenu = true },
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Thread Options", tint = FleearnMagentaBright)
+                    }
+                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                        if (onToggleMute != null) {
+                            DropdownMenuItem(
+                                text = { Text(if (thread.isMuted) "Unmute Notifications" else "Mute Notifications") },
+                                onClick = {
+                                    showMenu = false
+                                    onToggleMute()
+                                }
+                            )
+                        }
+                        if (onToggleBlock != null) {
+                            DropdownMenuItem(
+                                text = { Text("Block User", color = MaterialTheme.colorScheme.error) },
+                                onClick = {
+                                    showMenu = false
+                                    onToggleBlock()
+                                }
+                            )
+                        }
+                    }
+                }
+            } else {
+                Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Open Chat", tint = FleearnMagentaBright)
+            }
         }
     }
+}
+
+@Composable
+private fun DiscoverPrivacyAndBlocksDialog(
+    me: UserProfile?,
+    preferences: UserAppPreferences,
+    blockedLocal: List<BlockedUidEntity>,
+    blockedRemote: List<com.example.domain.model.BlockedUserItem>,
+    onSavePrivacy: (lastSeen: Boolean, photo: Boolean, typing: Boolean, read: Boolean, blockIncomingMessages: Boolean) -> Unit,
+    onUnblock: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var blockIncoming by remember(me?.privacyBlockMessages, preferences.privacyBlockMessages) {
+        mutableStateOf(me?.privacyBlockMessages ?: preferences.privacyBlockMessages)
+    }
+    var showRead by remember(me?.privacyShowReadReceipts, preferences.showReadReceipts) {
+        mutableStateOf(me?.privacyShowReadReceipts ?: preferences.showReadReceipts)
+    }
+    var showTyping by remember(me?.privacyShowTyping, preferences.showTypingIndicator) {
+        mutableStateOf(me?.privacyShowTyping ?: preferences.showTypingIndicator)
+    }
+    var showLastSeen by remember(me?.privacyShowLastSeen, preferences.showLastSeen) {
+        mutableStateOf(me?.privacyShowLastSeen ?: preferences.showLastSeen)
+    }
+    var showPhoto by remember(me?.privacyShowPhoto, preferences.showProfilePhoto) {
+        mutableStateOf(me?.privacyShowPhoto ?: preferences.showProfilePhoto)
+    }
+
+    val mergedBlocked = remember(blockedRemote, blockedLocal) {
+        val byUid = linkedMapOf<String, Pair<String, String?>>()
+        blockedRemote.forEach { byUid[it.uid] = it.name.ifBlank { it.uid } to it.photoUrl }
+        blockedLocal.forEach { if (!byUid.containsKey(it.uid)) byUid[it.uid] = it.name.ifBlank { it.uid } to null }
+        byUid.entries.map { Triple(it.key, it.value.first, it.value.second) }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Chat Privacy & Blocked Users", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PrivacySwitchRow("Block incoming direct messages", blockIncoming) { blockIncoming = it }
+                PrivacySwitchRow("Show Read Receipts", showRead) { showRead = it }
+                PrivacySwitchRow("Show Typing Indicator", showTyping) { showTyping = it }
+                PrivacySwitchRow("Show Last Seen / Online", showLastSeen) { showLastSeen = it }
+                PrivacySwitchRow("Show Profile Photo", showPhoto) { showPhoto = it }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                Text(
+                    text = "Blocked Accounts (${mergedBlocked.size})",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                if (mergedBlocked.isEmpty()) {
+                    Text(
+                        text = "No blocked accounts.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    mergedBlocked.forEach { (uid, name, photo) ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                UserAvatarCircle(photoUrl = photo, displayName = name, size = 30.dp)
+                                Spacer(Modifier.width(8.dp))
+                                Column {
+                                    Text(name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("UID $uid", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            TextButton(
+                                onClick = { onUnblock(uid) },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text("Unblock")
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            FleearnPrimaryButton(
+                text = "Save Privacy",
+                onClick = {
+                    onSavePrivacy(showLastSeen, showPhoto, showTyping, showRead, blockIncoming)
+                    onDismiss()
+                },
+                testTag = "save_discover_privacy_btn"
+            )
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
+    )
 }
 
 @Suppress("unused")
@@ -858,15 +1108,16 @@ private fun formatThreadPreview(msg: E2EMessageEntity): String = when (msg.messa
     else -> msg.content
 }
 
-@Suppress("unused")
 @Composable
 private fun PrivacySwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label)
+        Text(label, modifier = Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodySmall)
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }

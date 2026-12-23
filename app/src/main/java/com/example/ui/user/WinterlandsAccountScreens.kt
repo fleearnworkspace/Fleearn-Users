@@ -157,14 +157,19 @@ fun KycVerificationScreen(
             return@Column
         }
 
-        if (kycStatus.equals("REJECTED", ignoreCase = true) && !latestRequest?.rejectionReason.isNullOrBlank()) {
+        if (kycStatus.equals("REJECTED", ignoreCase = true)) {
+            val reasonText = latestRequest?.rejectionReason?.takeIf { it.isNotBlank() }
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.error.copy(alpha = 0.1f),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    "Previous submission rejected: ${latestRequest?.rejectionReason}",
+                    text = if (reasonText != null) {
+                        "Previous KYC submission was rejected: $reasonText. Please upload clear documents and submit again."
+                    } else {
+                        "Previous KYC submission was rejected and deleted. Please upload clear documents and submit again."
+                    },
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(12.dp)

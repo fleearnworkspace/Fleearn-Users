@@ -969,8 +969,61 @@ private fun PlansHubSubScreen(
     var tab by remember { mutableIntStateOf(0) }
     var selectedCheckoutTier by remember { mutableStateOf<PlanTier?>(null) }
     var promoInput by remember { mutableStateOf("") }
+    var pendingPlanPurchase by remember { mutableStateOf<Triple<PlanTier, String?, Double>?>(null) }
+    var pendingRenewConfirm by remember { mutableStateOf(false) }
     val isExpired = profile?.planExpired == true ||
         (profile?.activePlan != null && profile.activePlan != PlanTier.NONE && profile.planDaysRemaining <= 0)
+
+    pendingPlanPurchase?.let { (tier, promo, netPay) ->
+        AlertDialog(
+            onDismissRequest = { pendingPlanPurchase = null },
+            title = { Text("Confirm Plan Purchase", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Are you sure you want to buy the ${tier.displayName} plan for ${formatMoney(netPay, currency)} from your wallet balance?"
+                )
+            },
+            confirmButton = {
+                FleearnPrimaryButton(
+                    text = "Confirm Buy",
+                    onClick = {
+                        pendingPlanPurchase = null
+                        onPurchase(tier, promo)
+                    },
+                    testTag = "plan_purchase_modal_confirm_btn"
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingPlanPurchase = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (pendingRenewConfirm) {
+        val activeTier = profile?.activePlan ?: PlanTier.NONE
+        AlertDialog(
+            onDismissRequest = { pendingRenewConfirm = false },
+            title = { Text("Confirm Plan Renewal", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Are you sure you want to renew your ${activeTier.displayName} plan for ${formatMoney(activeTier.monthlyRenewFeeBdt, currency)}?"
+                )
+            },
+            confirmButton = {
+                FleearnPrimaryButton(
+                    text = "Confirm Buy",
+                    onClick = {
+                        pendingRenewConfirm = false
+                        onRenew()
+                    },
+                    testTag = "plan_renew_modal_confirm_btn"
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRenewConfirm = false }) { Text("Cancel") }
+            }
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -1119,7 +1172,7 @@ private fun PlansHubSubScreen(
                         FleearnPrimaryButton(
                             text = "Renew (${formatMoney(active.monthlyRenewFeeBdt, currency)})",
                             enabled = !isLoading,
-                            onClick = onRenew,
+                            onClick = { pendingRenewConfirm = true },
                             modifier = Modifier.fillMaxWidth()
                         )
                     } else {
@@ -1300,7 +1353,7 @@ private fun PlansHubSubScreen(
                                                     ?.takeIf { it.valid }
                                                     ?.code
                                                     ?: promoInput.trim().takeIf { it.isNotEmpty() }
-                                                onPurchase(tier, appliedCode)
+                                                pendingPlanPurchase = Triple(tier, appliedCode, netPayable)
                                             },
                                             modifier = Modifier.weight(1.4f),
                                             testTag = "confirm_plan_purchase_btn"

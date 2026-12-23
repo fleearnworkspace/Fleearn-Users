@@ -313,7 +313,8 @@ fun WithdrawScreen(
     val charge = FleearnDomainEngine.calculateWithdrawalCharge(amount)
     val totalDeducted = amount + charge
     val plan = profile?.activePlan ?: PlanTier.NONE
-    val canWork = FleearnDomainEngine.canPerformWork(profile)
+    val isPublisher = profile?.role == UserRole.PUBLISHER
+    val canWork = isPublisher || FleearnDomainEngine.canPerformWork(profile)
     val canUseBiometric = isBiometricEnabled && BiometricAuthManager.isAvailable(context)
     val isMethodEnabled = when (method) {
         "bKash" -> withdrawBanks.bkashEnabled
@@ -333,7 +334,8 @@ fun WithdrawScreen(
             plan = plan,
             monthlyWithdrawsUsed = profile?.monthlyWithdrawalsUsed ?: 0,
             balanceBdt = profile?.balanceBdt ?: 0.0,
-            planExpired = profile?.planExpired == true
+            planExpired = profile?.planExpired == true,
+            role = profile?.role ?: UserRole.USER
         )
     } else null
 
@@ -378,13 +380,23 @@ fun WithdrawScreen(
                     containerColor = MaterialTheme.colorScheme.surface,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Plan: ${plan.displayName}", fontWeight = FontWeight.Bold, color = FleearnMagentaBright)
-                    Spacer(Modifier.height(4.dp))
-                    Text("Range: ${plan.minWithdrawBdt.toInt()} - ${plan.maxWithdrawBdt.toInt()} ${currency.code}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        "Monthly limit: ${plan.monthlyWithdrawLimit?.let { "${profile?.monthlyWithdrawalsUsed ?: 0}/$it used" } ?: "Unlimited"}",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (isPublisher) {
+                        Text("Account: Publisher", fontWeight = FontWeight.Bold, color = FleearnMagentaBright)
+                        Spacer(Modifier.height(4.dp))
+                        Text("Range: 1000 - 100000 ${currency.code}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            "Monthly limit: ${profile?.monthlyWithdrawalsUsed ?: 0}/2 used",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Text("Plan: ${plan.displayName}", fontWeight = FontWeight.Bold, color = FleearnMagentaBright)
+                        Spacer(Modifier.height(4.dp))
+                        Text("Range: ${plan.minWithdrawBdt.toInt()} - ${plan.maxWithdrawBdt.toInt()} ${currency.code}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            "Monthly limit: ${plan.monthlyWithdrawLimit?.let { "${profile?.monthlyWithdrawalsUsed ?: 0}/$it used" } ?: "Unlimited"}",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
                 Spacer(Modifier.height(14.dp))

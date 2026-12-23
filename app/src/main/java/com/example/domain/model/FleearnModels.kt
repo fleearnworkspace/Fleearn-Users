@@ -248,7 +248,13 @@ data class UserProfile(
     val firstLoginLocationDone: Boolean = false,
     val lastStreakClaimDay: String? = null,
     val streakCount: Int = 0,
-    val biometricLoginCount: Int = 0
+    val biometricLoginCount: Int = 0,
+    val dailyActivitySeconds: Int = 0,
+    val privacyBlockMessages: Boolean = false,
+    val privacyShowReadReceipts: Boolean = true,
+    val privacyShowTyping: Boolean = true,
+    val privacyShowLastSeen: Boolean = true,
+    val privacyShowPhoto: Boolean = true
 )
 
 @JsonClass(generateAdapter = true)
@@ -893,7 +899,10 @@ data class PublisherChatThreadSummary(
     val buyerName: String = "",
     val buyerPhotoUrl: String? = null,
     val lastMessage: String = "",
-    val lastAtIso: String = ""
+    val lastAtIso: String = "",
+    val isMuted: Boolean = false,
+    val isOnline: Boolean = false,
+    val peerRole: String = "USER"
 )
 
 @JsonClass(generateAdapter = true)
@@ -1086,5 +1095,102 @@ data class RoastingCurrentResponse(
     val config: RoastingCampaignConfig = RoastingCampaignConfig(),
     val submittedToday: Boolean = false,
     val mySubmissions: List<RoastingSubmission> = emptyList()
+)
+
+@JsonClass(generateAdapter = true)
+data class BlockedUserItem(
+    val uid: String = "",
+    val name: String = "",
+    val photoUrl: String? = null,
+    val createdAtIso: String = ""
+)
+
+@JsonClass(generateAdapter = true)
+data class P2pAdItem(
+    val id: String = "",
+    val sellerUid: String = "",
+    val orgName: String = "",
+    val orgLogoUrl: String? = null,
+    val rateBdtPerFsd: Double = 130.0,
+    val releaseMinutes: Int = 15,
+    val instructions: String = "",
+    val banks: List<String> = emptyList(),
+    val activeDays: Int = 7,
+    val placementFeeBdt: Double = 10.7,
+    val active: Boolean = true,
+    val completedCount: Int = 0,
+    val cancelledCount: Int = 0,
+    val reliabilityPercent: Double = 100.0,
+    val isOnline: Boolean = false,
+    val kycVerified: Boolean = false,
+    val emailVerified: Boolean = false,
+    val identityVerified: Boolean = false,
+    val availableFsd: Double = 0.0,
+    val expiresAtMs: Long = 0L,
+    val createdAtIso: String = ""
+)
+
+@JsonClass(generateAdapter = true)
+data class P2pOrderItem(
+    val id: String = "",
+    val orderRef: String = "",
+    val adId: String = "",
+    val buyerUid: String = "",
+    val buyerName: String = "",
+    val sellerUid: String = "",
+    val sellerName: String = "",
+    val amountFsd: Double = 0.0,
+    val creditBdt: Double = 0.0,
+    val rateBdtPerFsd: Double = 130.0,
+    val payableBdt: Double = 0.0,
+    val selectedBank: String = "",
+    val status: String = "PENDING",
+    val paymentMarkedAtMs: Long = 0L,
+    val notReceivedCount: Int = 0,
+    val releaseAtIso: String? = null,
+    val createdAtIso: String = "",
+    val createdAtMs: Long = 0L,
+    val buyerPhotoUrl: String? = null,
+    val sellerPhotoUrl: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class P2pOrderMessage(
+    val id: String = "",
+    val orderId: String = "",
+    val senderUid: String = "",
+    val senderName: String = "",
+    val senderPhotoUrl: String? = null,
+    val messageType: String = "TEXT",
+    val content: String = "",
+    val voiceDurationSec: Int = 0,
+    val createdAtIso: String = ""
+)
+
+@JsonClass(generateAdapter = true)
+data class P2pSellerSummary(
+    val myAds: List<P2pAdItem> = emptyList(),
+    val activeOrders: List<P2pOrderItem> = emptyList(),
+    val historyOrders: List<P2pOrderItem> = emptyList()
+)
+
+@JsonClass(generateAdapter = true)
+data class AutoPayRequestItem(
+    val id: String = "",
+    val uid: String = "",
+    val userName: String = "",
+    val method: String = "",
+    val amountBdt: Double = 0.0,
+    val feeBdt: Double = 0.0,
+    val expectedTotalBdt: Double = 0.0,
+    val senderMobile: String = "",
+    val trxId: String = "",
+    val purpose: String = "DEPOSIT",
+    val status: String = "PENDING",
+    val matchedSmsId: String? = null,
+    val creditedBdt: Double = 0.0,
+    val verifiedAtIso: String? = null,
+    val createdAtIso: String = "",
+    val createdAtMs: Long = 0L
 )
 

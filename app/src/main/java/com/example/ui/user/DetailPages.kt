@@ -14,6 +14,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -826,6 +827,11 @@ fun PublisherResellChatScreen(
     title: String,
     myUid: String,
     messages: List<PublisherChatMessage>,
+    peerPhotoUrl: String? = null,
+    isMuted: Boolean = false,
+    isBlocked: Boolean = false,
+    onToggleMute: (() -> Unit)? = null,
+    onToggleBlock: (() -> Unit)? = null,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onSendText: (String) -> Unit,
@@ -837,6 +843,7 @@ fun PublisherResellChatScreen(
     val ext = LocalFleearnColors.current
     val listState = rememberLazyListState()
     var draft by remember { mutableStateOf("") }
+    var showMoreMenu by remember { mutableStateOf(false) }
 
     var isRecording by remember { mutableStateOf(false) }
     var recordSeconds by remember { mutableIntStateOf(0) }
@@ -971,14 +978,98 @@ fun PublisherResellChatScreen(
             TopAppBar(
                 windowInsets = WindowInsets.statusBars,
                 title = {
-                    Column {
-                        Text(title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("Reselling Order Support · All Plans", style = MaterialTheme.typography.labelSmall)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(ext.softAccentBg)
+                                .border(1.dp, ext.glassBorder, CircleShape)
+                        ) {
+                            Text(
+                                text = title.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "C",
+                                color = FleearnMagentaBright,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (!peerPhotoUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = peerPhotoUrl,
+                                    contentDescription = title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                )
+                            }
+                        }
+                        Column {
+                            Text(title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = buildString {
+                                    append("Direct & Order Chat")
+                                    if (isMuted) append(" · Muted")
+                                    if (isBlocked) append(" · Blocked")
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = FleearnMagentaBright
+                            )
+                        }
                     }
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.minimumInteractiveComponentSize()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    if (onToggleMute != null || onToggleBlock != null) {
+                        Box {
+                            IconButton(
+                                onClick = { showMoreMenu = true },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("pub_chat_more_btn")
+                            ) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = "Chat Options")
+                            }
+                            DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                                if (onToggleMute != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (isMuted) "Unmute Notifications" else "Mute Notifications") },
+                                        leadingIcon = {
+                                            Icon(
+                                                if (isMuted) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsOff,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            onToggleMute()
+                                        }
+                                    )
+                                }
+                                if (onToggleBlock != null) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                if (isBlocked) "Unblock User" else "Block User",
+                                                color = if (isBlocked) ext.profitGreen else MaterialTheme.colorScheme.error
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Filled.Block,
+                                                contentDescription = null,
+                                                tint = if (isBlocked) ext.profitGreen else MaterialTheme.colorScheme.error
+                                            )
+                                        },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            onToggleBlock()
+                                        }
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             )
@@ -1006,12 +1097,39 @@ fun PublisherResellChatScreen(
                     val textColor = if (isMine) Color.White else MaterialTheme.colorScheme.onSurface
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start
+                        horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start,
+                        verticalAlignment = Alignment.Bottom
                     ) {
+                        if (!isMine) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(ext.softAccentBg)
+                                    .border(1.dp, ext.glassBorder, CircleShape)
+                            ) {
+                                Text(
+                                    text = msg.senderName.ifBlank { title }.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "U",
+                                    color = FleearnMagentaBright,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                )
+                                if (!peerPhotoUrl.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = peerPhotoUrl,
+                                        contentDescription = msg.senderName,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(6.dp))
+                        }
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = bubbleColor,
-                            modifier = Modifier.widthIn(max = 280.dp)
+                            modifier = Modifier.widthIn(max = 270.dp)
                         ) {
                             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                                 if (!isMine && msg.senderName.isNotBlank()) {
